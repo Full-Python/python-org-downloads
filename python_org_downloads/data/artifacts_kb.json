@@ -11,7 +11,7 @@
         }
     },
     "macos-release": {
-        "pattern": "^(?P<post_build>post\\d+)?(?:-(?P<options>no-lto))?(?:_tcltk_(?P<tcltk>\\d+))?(?:(-|_)macosx?(?P<min_macos>(?:\\d+(?:\\.\\d+)?)?-?(?:\\d\\d\\d\\d-\\d\\d?-\\d\\d?)?)?)?(?:_(?P<revision>rev\\d+))?\\.(?P<format>\\L<format>)$",
+        "pattern": "^(?P<post_build>post\\d+)?(?:-(?P<options>no-lto))?(?:_tcltk_(?P<tcltk>\\d+))?(?:(-|_)macosx?(?P<min_macos>\\d\\d?(?:\\.\\d+)?)?(?:-?(?P<build_date>\\d\\d\\d\\d-\\d\\d?-\\d\\d?))?)?(?:_(?P<revision>rev\\d+))?\\.(?P<format>\\L<format>)$",
         "map": {
             "format": {
                 "pkg": "installer_package",

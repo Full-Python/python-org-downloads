@@ -181,9 +181,9 @@ class ShippedKnowledgeBaseTest(TestCase):
 		'-iOS-XCframework.tar.gz': {'ios-release': {'format': 'tar.gz'}},  # python-3.15.0-iOS-XCframework.tar.gz
 		'-macos11.0.pkg': {'macos-release': {'min_macos': '11.0', 'format': 'pkg'}},  # python-3.10.0a3-macos11.0.pkg
 		'-macos11.pkg': {'macos-release': {'min_macos': '11', 'format': 'pkg'}},  # python-3.10.0-macos11.pkg
-		'-macosx.dmg': {'macos-release': {'min_macos': '', 'format': 'dmg'}},  # python-2.5-macosx.dmg
-		'-macosx2006-10-18.dmg': {'macos-release': {'min_macos': '2006-10-18', 'format': 'dmg'}},  # python-2.4.4-macosx2006-10-18.dmg
-		'-macosx10.3-2010-03-24.dmg': {'macos-release': {'min_macos': '10.3-2010-03-24', 'format': 'dmg'}},  # python-2.6.5-macosx10.3-2010-03-24.dmg
+		'-macosx.dmg': {'macos-release': {'format': 'dmg'}},  # python-2.5-macosx.dmg
+		'-macosx2006-10-18.dmg': {'macos-release': {'build_date': '2006-10-18', 'format': 'dmg'}},  # python-2.4.4-macosx2006-10-18.dmg
+		'-macosx10.3-2010-03-24.dmg': {'macos-release': {'min_macos': '10.3', 'build_date': '2010-03-24', 'format': 'dmg'}},  # python-2.6.5-macosx10.3-2010-03-24.dmg
 		'-macosx10.3.dmg': {'macos-release': {'min_macos': '10.3', 'format': 'dmg'}},  # python-2.6.6-macosx10.3.dmg
 		'-macosx10.5.pkg': {'macos-release': {'min_macos': '10.5', 'format': 'pkg'}},  # python-2.7.10-macosx10.5.pkg
 		'-macosx10.6_rev1.dmg': {'macos-release': {'min_macos': '10.6', 'revision': 'rev1', 'format': 'dmg'}},  # python-2.7.6rc1-macosx10.6_rev1.dmg

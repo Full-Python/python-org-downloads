@@ -209,6 +209,7 @@ class ShippedKnowledgeBaseTest(TestCase):
 		'.tgz': {'source-release': {'format': 'tgz'}},  # Python-2.0.1.tgz
 		'.x86.msi': {'windows-release': {'arch': 'x86', 'format': 'msi'}},  # python-3.0a2.x86.msi
 		'_macosx10.3.dmg': {'macos-release': {'min_macos': '10.3', 'format': 'dmg'}},  # python-2.6.4_macosx10.3.dmg
+		'_tcltk_903-macos11.pkg': {'macos-release': {'tcltk': '903', 'min_macos': '11', 'format': 'pkg'}},  # python-3.14.5rc1_tcltk_903-macos11.pkg
 		'post2-macos11.pkg': {'macos-release': {'post_build': 'post2', 'min_macos': '11', 'format': 'pkg'}},  # python-3.10.0post2-macos11.pkg
 		't-amd64.zip': {'windows-release': {'free_threaded': 't', 'arch': 'amd64', 'format': 'zip'}},  # python-3.13.0t-amd64.zip
 		't-arm64.zip': {'windows-release': {'free_threaded': 't', 'arch': 'arm64', 'format': 'zip'}},  # python-3.13.0t-arm64.zip

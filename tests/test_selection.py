@@ -1,8 +1,11 @@
 #!python
 """Tests for selecting releases and artifacts
-The PythonOrgDownloads listing and selection methods against a small fake python.org (real file names), so no network is involved.
+The PythonOrgDownloads listing, selection, and report methods against a small fake python.org (real file names), so no network is involved.
 """
 
+from contextlib import redirect_stdout
+from io import StringIO
+from os import environ
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -231,3 +234,131 @@ class DownloadReleaseTest(FakeSiteTestCase):
 			local_file = PythonOrgDownloads.download_release(3, 13, 9, destination_dir=destination_dir)
 			self.assertEqual(local_file, Path(destination_dir) / 'Python-3.13.9.tar.xz')
 			self.assertEqual(local_file.read_bytes(), b'3.13.9 source')
+
+
+class ListAllReleaseArtifactsTest(FakeSiteTestCase):
+	"""Tests for PythonOrgDownloads.list_all_release_artifacts"""
+
+	def test_final_only(self):
+		"""Test every final artifact on the site, legacy ones included, sorted (non-release directories are ignored)"""
+
+		self.assertEqual(self.paths(PythonOrgDownloads.list_all_release_artifacts(final_only=True)), ['2.0.1/Python-2.0.1.exe', '2.0.1/Python-2.0.1.tgz', '3.13.9/Python-3.13.9.tar.xz', '3.13.9/Python-3.13.9.tgz', '3.13.9/python-3.13.9-amd64-webinstall.exe', '3.13.9/python-3.13.9-amd64.exe', '3.13.9/python-3.13.9.exe', '3.14.0/Python-3.14.0.tar.xz', '3.14.0/python-3.14.0-amd64.exe', 'src/Python-1.6.tar.gz', 'src/python-1.5.2.tar.gz', 'src/python-1.6.tar.gz', 'src/python-2.0.tar.gz'])
+		self.assertNotIn('doc', self.site.requested)
+
+	def test_everything(self):
+		"""Test every artifact on the site (the default), pre-releases included"""
+
+		artifacts = PythonOrgDownloads.list_all_release_artifacts()
+		self.assertEqual(len(artifacts), sum(len([name for name in names if not name.endswith(('/', '.sigstore'))]) for directory, names in self.DIRECTORIES.items() if directory != 'doc'))
+		self.assertEqual(artifacts, sorted(artifacts))
+		self.assertIn('3.15.0/Python-3.15.0a1.tar.xz', self.paths(artifacts))
+
+
+class ReportsTest(FakeSiteTestCase):
+	"""Tests for the command line reports
+	The tables are printed by rich to stdout, which is captured; the terminal is made wide enough for the rows to fit unwrapped.
+	"""
+
+	def report(self, method, *args, **kwargs):
+		"""Run a report capturing what it prints
+
+		:param method: the report method
+		:type method: Callable
+		:param args: passed as is to the method
+		:type args: tuple
+		:param kwargs: passed as is to the method
+		:type kwargs: dict
+		:return: the returned value and the printed output
+		:rtype: tuple[str, str]
+		"""
+
+		output = StringIO()
+		with patch.dict(environ, {'COLUMNS': '300'}), redirect_stdout(output):
+			result = method(*args, **kwargs)
+		return result, output.getvalue()
+
+	def test_version_report(self):
+		"""Test the version report has a row per artifact of the version (pre-releases included), with its version, type, format, and path"""
+
+		result, output = self.report(PythonOrgDownloads.report_version_artifacts, 3, 14, 0)
+		self.assertEqual(result, '')
+		for header in ('Version', 'Type', 'Format', 'Path'):
+			self.assertIn(header, output)
+		for artifact in PythonOrgDownloads.list_version_artifacts(3, 14, 0, final_only=False):
+			with self.subTest(artifact=str(artifact)):
+				row = next(line for line in output.splitlines() if str(artifact) in line)
+				self.assertIn(str(artifact.release_version), row)
+				self.assertIn(artifact.release_type, row)
+				self.assertIn(str(artifact.release_format), row)
+
+	def test_all_report(self):
+		"""Test the whole site report has a row per artifact, honoring final_only"""
+
+		result, output = self.report(PythonOrgDownloads.report_all_release_artifacts, final_only=True)
+		self.assertEqual(result, '')
+		for artifact in PythonOrgDownloads.list_all_release_artifacts(final_only=True):
+			with self.subTest(artifact=str(artifact)):
+				self.assertIn(str(artifact), output)
+		self.assertNotIn('rc2', output)
+
+
+class EmptyNewestDirectoryTest(FakeSiteTestCase):
+	"""Tests for a site whose newest release directory has no artifacts yet (like one created ahead of its first upload)"""
+
+	DIRECTORIES = {
+		'src': [],
+		'3.13.9': ['Python-3.13.9.tar.xz'],
+		'3.14.0': ['Python-3.14.0rc1.tar.xz'],
+		'3.15.0': [],
+	}
+
+	FILES = {}
+
+	def test_latest_version(self):
+		"""Test the empty directory is skipped looking for the latest version"""
+
+		self.assertEqual(PythonOrgDownloads.latest_version(final_only=False), (3, 14, 0, 'candidate', 1))
+		self.assertEqual(PythonOrgDownloads.latest_version(), (3, 13, 9))
+
+	def test_list_release_versions(self):
+		"""Test the empty directory is left out of the final versions"""
+
+		self.assertEqual(PythonOrgDownloads.list_release_versions(), [(3, 13, 9)])
+
+
+class NoFinalReleaseTest(FakeSiteTestCase):
+	"""Tests for a site without any final release"""
+
+	DIRECTORIES = {
+		'src': [],
+		'3.14.0': ['Python-3.14.0rc1.tar.xz'],
+	}
+
+	FILES = {}
+
+	def test_latest_version(self):
+		"""Test looking for the latest final version raises ValueError (also when downloading), while pre-releases are still found"""
+
+		self.assertRaises(ValueError, PythonOrgDownloads.latest_version)
+		self.assertRaises(ValueError, PythonOrgDownloads.latest_version, download_tarball=True)
+		self.assertEqual(PythonOrgDownloads.latest_version(final_only=False), (3, 14, 0, 'candidate', 1))
+
+	def test_list_release_versions(self):
+		"""Test no final versions are reported (the directories with pre-releases only are left out)"""
+
+		self.assertEqual(PythonOrgDownloads.list_release_versions(), [])
+
+
+class EmptySiteTest(FakeSiteTestCase):
+	"""Tests for a site without any release"""
+
+	DIRECTORIES = {
+		'src': [],
+	}
+
+	FILES = {}
+
+	def test_latest_version(self):
+		"""Test looking for the latest version raises ValueError"""
+
+		self.assertRaises(ValueError, PythonOrgDownloads.latest_version, final_only=False)

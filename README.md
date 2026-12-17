@@ -43,7 +43,7 @@ When in doubt, look at the `release_format` of the artifacts reported by [list_v
 <a name="latest_version"></a>
 ### latest_version(cls, final_only=True, download_tarball=False)
 
-Looks for the highest version available. With the `final_only` flag the search is narrowed down to artifacts with the `final` release level only. If the `download_tarball` flag is provided, then it will download the related tarball (honoring the release level and serial when the latest version is a pre-release) using the defaults of the [download_release](#download_release) method, which means it goes to the current directory.
+Looks for the highest version available. With the `final_only` flag the search is narrowed down to artifacts with the `final` release level only. If the `download_tarball` flag is provided, then it will download the related tarball (honoring the release level and serial when the latest version is a pre-release) using the defaults of the [download_release](#download_release) method, which means it goes to the current directory. Release directories without applicable artifacts (like one created ahead of its first upload) are skipped; if none is left, it raises `ValueError`.
 
 <a name="list_all_release_artifacts"></a>
 ### list_all_release_artifacts(cls, final_only=False)
@@ -101,4 +101,10 @@ Is another CLI oriented method that works with the results of [list_all_release_
 The tests use `unittest` and don't need the network:
 ```
 python -m unittest
+```
+For coverage (configured in `pyproject.toml`, subprocesses included), install the `dev` extra and run:
+```
+python -m coverage run -m unittest
+python -m coverage combine
+python -m coverage report -m
 ```

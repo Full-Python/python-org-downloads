@@ -157,10 +157,7 @@ class PythonOrgArtifact(PurePosixPath):
 		:rtype: bool
 		"""
 
-		if hasattr(self.release_version, 'releaselevel'):
-			return self.release_version.releaselevel == self.release_version.RELEASELEVEL_MAP[None]
-
-		return False
+		return self.release_version.releaselevel == self.release_version.RELEASELEVEL_MAP[None]
 
 
 @update_artifact_version_extensions
@@ -368,29 +365,26 @@ class PythonOrgDownloads:
 		"""Gets the latest version
 		Will look for the very latest or just for the latest "final" release. It will also download such artifact to the current directory if requested.
 
+		Release directories are checked from the newest down, skipping those without applicable artifacts (like a directory created ahead of its first upload).
+
 		:param final_only: if True, only consider artifacts having the final release level; otherwise consider every artifact found
 		:type final_only: bool
 		:param download_tarball: if True, trigger "download_release" to retrieve the related artifact with the detected version
 		:type download_tarball: bool
 		:return: the latest version and potentially the path to the downloaded tarball
 		:rtype: NormalizedPythonVersion|tuple[NormalizedPythonVersion, Path]
+		:raises: ValueError if no release directory has applicable artifacts
 		"""
 
-		release_dir_versions = cls._list_release_directory_versions()
 		current_version = None
-		if final_only:
-			for i in range(len(release_dir_versions), 0, -1):
-				if cls._list_release_artifacts_in_directory(release_dir_versions[i-1].path, final_only=final_only):
-					current_version = release_dir_versions[i-1]
-					break
-		else:
-			detected_versions = set()
-			version_artifacts = cls._list_release_artifacts_in_directory(release_dir_versions[-1].path, final_only=final_only)
-			for version_artifact in version_artifacts:
-				detected_versions.add(version_artifact.release_version)
-			detected_versions = list(detected_versions)
-			detected_versions.sort()
-			current_version = detected_versions[-1]
+		for release_dir_version in reversed(cls._list_release_directory_versions()):
+			version_artifacts = cls._list_release_artifacts_in_directory(release_dir_version.path, final_only=final_only)
+			if version_artifacts:
+				current_version = release_dir_version if final_only else max(version_artifact.release_version for version_artifact in version_artifacts)
+				break
+
+		if current_version is None:
+			raise ValueError('No final release found' if final_only else 'No release found')
 
 		if not download_tarball:
 			return current_version
@@ -450,6 +444,8 @@ class PythonOrgDownloads:
 				if cls._list_release_artifacts_in_directory(release_dir_versions[i-1].path, final_only=final_only):
 					release_dir_versions = release_dir_versions[:i]
 					break
+			else:
+				release_dir_versions = []
 			detected_versions |= set(release_dir_versions)
 		else:
 			for release_dir_version in release_dir_versions:

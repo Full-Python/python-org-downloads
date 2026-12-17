@@ -159,6 +159,16 @@ class DownloadTest(TestCase):
 		self.download(FakeResponse(chunks=(b'abc',)), overwrite=True)
 		self.assertEqual(self.local_file.read_bytes(), b'abc')
 
+	def test_temporary_destination(self):
+		"""Test a destination_dir of None downloads to a new temporary directory"""
+
+		temporary_dir = self.destination_dir / 'from-mkdtemp'
+		with patch.object(python_org_downloads, 'mkdtemp', return_value=str(temporary_dir)) as fake_mkdtemp, patch.object(python_org_downloads, 'requests_get', return_value=FakeResponse(chunks=(b'abc',))):
+			result = PythonOrgDownloads.download_artifact(self.artifact, destination_dir=None)
+		fake_mkdtemp.assert_called_once_with()
+		self.assertEqual(result, temporary_dir / 'python-3.14.5-amd64.exe')
+		self.assertEqual(result.read_bytes(), b'abc')
+
 	def test_existing_file_not_downloaded(self):
 		"""Test an existing file is returned without a request when not overwriting"""
 

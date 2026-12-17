@@ -1,15 +1,13 @@
 {
     "source-release": {
-        "pattern": "^(?:-(?P<debug>Debug))?\\.(?P<format>\\L<format>)$",
+        "pattern": "^\\.(?P<format>\\L<format>)$",
         "map": {
             "format": {
                 "tar.xz": "tarball_lzma",
                 "tgz": "tarball_deflate",
                 "tar.bz2": "tarball_bzip2",
-                "tar.gz": "tarball_deflate",
-                "zip": "archive_deflate"
-            },
-            "debug": {"Debug": true}
+                "tar.gz": "tarball_deflate"
+            }
         }
     },
     "macos-release": {
@@ -22,7 +20,7 @@
         }
     },
     "windows-release": {
-        "pattern": "^(?:(-|\\.)(?P<post_build>(\\d+|post\\d+)))?(?P<free_threaded>t)?(?:-(?P<test>test))?(?:-(?P<embed>\\L<embed>))?(?:(-|\\.)(?P<arch>\\L<arch>))?(?:-(?P<webinstall>webinstall))?\\.(?P<format>\\L<format>)$",
+        "pattern": "^(?:(-|\\.)(?P<post_build>(\\d+|post\\d+)))?(?P<free_threaded>t)?(?:-(?P<embed>\\L<embed>))?(?:(-|\\.)(?P<arch>\\L<arch>))?(?:-(?P<webinstall>webinstall))?\\.(?P<format>\\L<format>)$",
         "pattern_defaults": {
             "arch": "win32"
         },
@@ -41,19 +39,23 @@
             },
             "webinstall": {"webinstall": true},
             "free_threaded": {"t": true},
-            "test": {"test": true},
             "embed": {"embed": true, "embeddable": true}
         }
     },
     "windows-support": {
-        "pattern": "^(?:(-|\\.)(?P<arch>\\L<arch>))?(?:-(?P<pdb>pdb))\\.(?P<format>\\L<format>)$",
+        "pattern": "^(?:-(?P<debug>Debug)|(?P<free_threaded>t)?-(?P<test>test)-(?P<arch>\\L<arch>)|(?:(-|\\.)(?P<arch>\\L<arch>))?-(?P<pdb>pdb))\\.(?P<format>\\L<format>)$",
         "map": {
             "format": {
                 "zip": "archive_deflate"
             },
             "arch": {
-                "amd64": "amd64"
+                "amd64": "amd64",
+                "arm64": "arm64",
+                "win32": "win32"
             },
+            "debug": {"Debug": true},
+            "free_threaded": {"t": true},
+            "test": {"test": true},
             "pdb": {"pdb": true}
         }
     },

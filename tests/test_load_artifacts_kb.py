@@ -162,7 +162,7 @@ class ShippedKnowledgeBaseTest(TestCase):
 
 	# extra -> {artifact type -> non-empty groups} for every artifact type whose pattern matches; one sample per naming pattern found on python.org (digits aside), with the file it came from
 	MATCHING_EXTRAS = {
-		'-Debug.zip': {'source-release': {'debug': 'Debug', 'format': 'zip'}},  # Python-2.0.1-Debug.zip
+		'-Debug.zip': {'windows-support': {'debug': 'Debug', 'format': 'zip'}},  # Python-2.0.1-Debug.zip
 		'-1.exe': {'windows-release': {'post_build': '1', 'format': 'exe'}},  # Python-2.3.2-1.exe
 		'-aarch64-linux-android.tar.gz': {'android-release': {'arch': 'aarch64', 'format': 'tar.gz'}},  # python-3.14.0-aarch64-linux-android.tar.gz
 		'-amd64-webinstall.exe': {'windows-release': {'arch': 'amd64', 'webinstall': 'webinstall', 'format': 'exe'}},  # python-3.10.0-amd64-webinstall.exe
@@ -189,9 +189,9 @@ class ShippedKnowledgeBaseTest(TestCase):
 		'-macosx10.6_rev1.dmg': {'macos-release': {'min_macos': '10.6', 'revision': 'rev1', 'format': 'dmg'}},  # python-2.7.6rc1-macosx10.6_rev1.dmg
 		'-no-lto-macos11.pkg': {'macos-release': {'options': 'no-lto', 'min_macos': '11', 'format': 'pkg'}},  # python-3.13.0rc1-no-lto-macos11.pkg
 		'-pdb.zip': {'windows-support': {'pdb': 'pdb', 'format': 'zip'}},  # python-2.4.2-pdb.zip
-		'-test-amd64.zip': {'windows-release': {'test': 'test', 'arch': 'amd64', 'format': 'zip'}},  # python-3.11.0-test-amd64.zip
-		'-test-arm64.zip': {'windows-release': {'test': 'test', 'arch': 'arm64', 'format': 'zip'}},  # python-3.11.0-test-arm64.zip
-		'-test-win32.zip': {'windows-release': {'test': 'test', 'arch': 'win32', 'format': 'zip'}},  # python-3.11.0-test-win32.zip
+		'-test-amd64.zip': {'windows-support': {'test': 'test', 'arch': 'amd64', 'format': 'zip'}},  # python-3.11.0-test-amd64.zip
+		'-test-arm64.zip': {'windows-support': {'test': 'test', 'arch': 'arm64', 'format': 'zip'}},  # python-3.11.0-test-arm64.zip
+		'-test-win32.zip': {'windows-support': {'test': 'test', 'arch': 'win32', 'format': 'zip'}},  # python-3.11.0-test-win32.zip
 		'-webinstall.exe': {'windows-release': {'webinstall': 'webinstall', 'format': 'exe'}},  # python-3.10.0-webinstall.exe
 		'-win32.zip': {'windows-release': {'arch': 'win32', 'format': 'zip'}},  # python-3.11.0-win32.zip
 		'-x86_64-linux-android.tar.gz': {'android-release': {'arch': 'x86_64', 'format': 'tar.gz'}},  # python-3.14.0-x86_64-linux-android.tar.gz
@@ -216,9 +216,9 @@ class ShippedKnowledgeBaseTest(TestCase):
 		't-embeddable-amd64.zip': {'windows-release': {'free_threaded': 't', 'embed': 'embeddable', 'arch': 'amd64', 'format': 'zip'}},  # python-3.14.10t-embeddable-amd64.zip
 		't-embeddable-arm64.zip': {'windows-release': {'free_threaded': 't', 'embed': 'embeddable', 'arch': 'arm64', 'format': 'zip'}},  # python-3.14.10t-embeddable-arm64.zip
 		't-embeddable-win32.zip': {'windows-release': {'free_threaded': 't', 'embed': 'embeddable', 'arch': 'win32', 'format': 'zip'}},  # python-3.14.10t-embeddable-win32.zip
-		't-test-amd64.zip': {'windows-release': {'free_threaded': 't', 'test': 'test', 'arch': 'amd64', 'format': 'zip'}},  # python-3.14.10t-test-amd64.zip
-		't-test-arm64.zip': {'windows-release': {'free_threaded': 't', 'test': 'test', 'arch': 'arm64', 'format': 'zip'}},  # python-3.14.10t-test-arm64.zip
-		't-test-win32.zip': {'windows-release': {'free_threaded': 't', 'test': 'test', 'arch': 'win32', 'format': 'zip'}},  # python-3.14.10t-test-win32.zip
+		't-test-amd64.zip': {'windows-support': {'free_threaded': 't', 'test': 'test', 'arch': 'amd64', 'format': 'zip'}},  # python-3.14.10t-test-amd64.zip
+		't-test-arm64.zip': {'windows-support': {'free_threaded': 't', 'test': 'test', 'arch': 'arm64', 'format': 'zip'}},  # python-3.14.10t-test-arm64.zip
+		't-test-win32.zip': {'windows-support': {'free_threaded': 't', 'test': 'test', 'arch': 'win32', 'format': 'zip'}},  # python-3.14.10t-test-win32.zip
 		't-win32.zip': {'windows-release': {'free_threaded': 't', 'arch': 'win32', 'format': 'zip'}},  # python-3.13.0t-win32.zip
 	}
 

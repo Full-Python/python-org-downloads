@@ -10,7 +10,7 @@ from re import match as re_match
 from sys import modules as sys_modules
 from tempfile import mkdtemp
 
-from bs4 import BeautifulSoup
+import bs4  # not "from bs4 import BeautifulSoup": simplifiedapp builds the CLI from every class in this namespace, and BeautifulSoup's docstrings break its parser (tracebacks on every call)
 from regex import compile as regex_compile
 from requests import get as requests_get
 from rich.console import Console
@@ -295,7 +295,7 @@ class PythonOrgDownloads:
 
 		response = requests_get(url, timeout=cls.REQUEST_TIMEOUT)
 		response.raise_for_status()
-		return BeautifulSoup(response.text, features='html.parser')
+		return bs4.BeautifulSoup(response.text, features='html.parser')
 
 	@classmethod
 	def _list_release_directory_versions(cls):

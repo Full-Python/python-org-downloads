@@ -10,63 +10,9 @@ from unittest.mock import patch
 
 from requests import ConnectionError as RequestsConnectionError, HTTPError
 
+from .fakes import FakeResponse
 import python_org_downloads
 from python_org_downloads import InvalidVersionStringError, NormalizedPythonVersion, PythonOrgArtifact, PythonOrgDownloads, UnknownArtifactFormatError
-
-
-class FakeResponse:
-	"""Fake requests.Response
-	Just enough of the interface for the code under test: text, raise_for_status, iter_content, and the context manager protocol.
-	"""
-
-	def __init__(self, text='', status_code=200, chunks=(), fail_after_chunks=None):
-		"""Magic initialization
-		Stores the canned response.
-
-		:param text: the body, for pages
-		:type text: str
-		:param status_code: the HTTP status code; 400 and above make raise_for_status raise HTTPError
-		:type status_code: int
-		:param chunks: the body, for streamed downloads
-		:type chunks: tuple[bytes]
-		:param fail_after_chunks: if set, the stream breaks (ConnectionError) after yielding this many chunks
-		:type fail_after_chunks: int|None
-		"""
-
-		self.text = text
-		self.status_code = status_code
-		self.chunks = chunks
-		self.fail_after_chunks = fail_after_chunks
-
-	def __enter__(self):
-		"""Context manager entry"""
-
-		return self
-
-	def __exit__(self, exc_type, exc_value, traceback):
-		"""Context manager exit, doesn't swallow exceptions"""
-
-		return False
-
-	def raise_for_status(self):
-		"""Raise HTTPError for error status codes, like the real thing"""
-
-		if self.status_code >= 400:
-			raise HTTPError(f'{self.status_code} Error')
-
-	def iter_content(self, chunk_size=1):
-		"""Yield the canned chunks, breaking the stream if requested
-
-		:param chunk_size: ignored
-		:type chunk_size: int
-		:return: the chunks
-		:rtype: Iterator[bytes]
-		"""
-
-		for index, chunk in enumerate(self.chunks):
-			if index == self.fail_after_chunks:
-				raise RequestsConnectionError('Connection broken')
-			yield chunk
 
 
 class ListingTest(TestCase):

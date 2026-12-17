@@ -170,7 +170,7 @@ class NormalizedPythonVersion(tuple):
 		'rc': 'candidate',
 		None: 'final',
 	}
-	_RELEASE_FILE_REGEXP_TEMPLATE = r'^(P|p)ython-?(?P<major>\d+)\.(?P<minor>\d+)(?:\.(?P<micro>\d+))?(:?(?P<releaselevel>([^\W\d_]|rc))(?P<serial>\d+))?(?P<extra>.*\.(\L<extensions>))$'
+	_RELEASE_FILE_REGEXP_TEMPLATE = r'^(P|p)ython-?(?P<major>\d+)\.(?P<minor>\d+)(?:\.(?P<micro>\d+))?(?:(?P<releaselevel>([^\W\d_]|rc))(?P<serial>\d+))?(?P<extra>.*\.(\L<extensions>))$'
 
 	def __new__(cls, major, minor, micro=0, releaselevel=None, serial=None, path=None):
 		"""Magic initialization
@@ -252,8 +252,6 @@ class NormalizedPythonVersion(tuple):
 				if re_kwargs['releaselevel'] not in cls.RELEASELEVEL_MAP:
 					raise InvalidVersionStringError(f'Unknown release level "{re_kwargs["releaselevel"]}" in distribution file: {file_name}')
 				re_kwargs['releaselevel'] = cls.RELEASELEVEL_MAP[re_kwargs['releaselevel']]
-				if re_kwargs['serial'] is None:
-					re_kwargs['serial'] = 0
 			else:
 				re_kwargs['releaselevel'] = cls.RELEASELEVEL_MAP[None]
 				re_kwargs['serial'] = 0
@@ -395,7 +393,7 @@ class PythonOrgDownloads:
 			'minor': current_version.minor,
 			'micro': current_version.micro,
 		}
-		if hasattr(current_version, 'release_version'):
+		if hasattr(current_version, 'releaselevel'):
 			kwargs |= {
 				'releaselevel': current_version.releaselevel,
 				'serial': current_version.serial,

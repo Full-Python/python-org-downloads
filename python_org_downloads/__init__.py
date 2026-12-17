@@ -6,12 +6,13 @@ from importlib.resources import as_file as resource_file, files as resource_file
 from json import load as json_load
 from logging import getLogger
 from pathlib import Path, PurePosixPath
-from re import compile as re_compile, match as re_match
+from re import match as re_match
 from sys import modules as sys_modules
 from tempfile import mkdtemp
 
 # from bs4 import BeautifulSoup
 import bs4
+from regex import compile as regex_compile
 from requests import get as requests_get
 from rich.console import Console
 from rich.table import Table
@@ -25,6 +26,8 @@ def load_artifacts_kb(original_class, kb_file_name='artifacts_kb.json'):
 	"""Decorator for PythonOrgArtifact
 	It loads the KNOWLEDGE_BASE from a JSON data file into the class. Used to decouple all that static logic from the python code.
 
+	Each "pattern" is compiled with the "regex" module, replacing the string. A pattern can refer to one of its type's maps with a named list (\\L<name>), which matches any key of such map literally; maps not referenced by the pattern are ignored.
+
 	:param original_class: the class to decorate (should probably be PythonOrgArtifact)
 	:type original_class: type
 	:param kb_file_name: the file name inside the data directory to load the information from
@@ -34,21 +37,20 @@ def load_artifacts_kb(original_class, kb_file_name='artifacts_kb.json'):
 	"""
 
 	data_dir = resource_files(sys_modules[__name__]) / DATA_DIRECTORY_NAME
-	with resource_file(data_dir / kb_file_name) as knowledge_base:
-		original_class.KNOWLEDGE_BASE = json_load(knowledge_base.open('rt'))
+	with resource_file(data_dir / kb_file_name) as knowledge_base, knowledge_base.open('rt') as knowledge_base_file:
+		original_class.KNOWLEDGE_BASE = json_load(knowledge_base_file)
 
-	for artifact_type in original_class.KNOWLEDGE_BASE:
-		pattern = eval("rf'''" + original_class.KNOWLEDGE_BASE[artifact_type]['pattern_fstring'] + "'''", None, original_class.KNOWLEDGE_BASE[artifact_type].get('map', {}))
-		original_class.KNOWLEDGE_BASE[artifact_type]['pattern'] = re_compile(pattern)
+	for type_details in original_class.KNOWLEDGE_BASE.values():
+		type_details['pattern'] = regex_compile(type_details['pattern'], ignore_unused=True, **type_details.get('map', {}))
 
 	return original_class
 
 
 def update_artifact_version_extensions(original_class):
 	"""Decorator for NormalizedPythonVersion
-	Uses the _RELEASE_FILE_REGEXP_TEMPLATE attribute and the PythonOrgArtifact.KNOWLEDGE_BASE data to generate the RELEASE_FILE_REGEXP attribute.
+	Compiles the _RELEASE_FILE_REGEXP_TEMPLATE attribute into the RELEASE_FILE_REGEXP attribute, feeding the "extensions" named list with the PythonOrgArtifact.KNOWLEDGE_BASE data.
 
-	At this point is just compiling all the possible file name extensions of CPython release artifacts.
+	At this point is just collecting all the possible file name extensions of CPython release artifacts.
 
 	:param original_class: the class to decorate (should probably be NormalizedPythonVersion)
 	:type original_class: type
@@ -57,11 +59,9 @@ def update_artifact_version_extensions(original_class):
 	"""
 
 	extensions = set()
-	for artifact_type, format_details in PythonOrgArtifact.KNOWLEDGE_BASE.items():
-		if 'map' in format_details:
-			for extension in format_details['map'].get('format', {}).keys():
-				extensions.add(extension)
-	original_class.RELEASE_FILE_REGEXP = original_class._RELEASE_FILE_REGEXP_TEMPLATE.format(extensions='|'.join((key.replace('.', r'\.') for key in extensions)))
+	for type_details in PythonOrgArtifact.KNOWLEDGE_BASE.values():
+		extensions |= set(type_details.get('map', {}).get('format', {}))
+	original_class.RELEASE_FILE_REGEXP = regex_compile(original_class._RELEASE_FILE_REGEXP_TEMPLATE, extensions=extensions)
 	return original_class
 
 
@@ -107,7 +107,7 @@ class PythonOrgArtifact(PurePosixPath):
 		"""
 
 		for artifact_type, type_details in cls.KNOWLEDGE_BASE.items():
-			matched_format = re_match(type_details['pattern'], extra)
+			matched_format = type_details['pattern'].match(extra)
 			if matched_format is not None:
 				artifact_format = {}
 				for key, value in matched_format.groupdict().items():
@@ -164,7 +164,7 @@ class NormalizedPythonVersion(tuple):
 		'rc': 'candidate',
 		None: 'final',
 	}
-	_RELEASE_FILE_REGEXP_TEMPLATE = r'^(P|p)ython-?(?P<major>\d+)\.(?P<minor>\d+)(?:\.(?P<micro>\d+))?(:?(?P<releaselevel>([^\W\d_]|rc))(?P<serial>\d+))?(?P<extra>.*\.({extensions}))$'
+	_RELEASE_FILE_REGEXP_TEMPLATE = r'^(P|p)ython-?(?P<major>\d+)\.(?P<minor>\d+)(?:\.(?P<micro>\d+))?(:?(?P<releaselevel>([^\W\d_]|rc))(?P<serial>\d+))?(?P<extra>.*\.(\L<extensions>))$'
 
 	def __new__(cls, major, minor, micro=0, releaselevel=None, serial=None, path=None):
 		"""Magic initialization
@@ -239,7 +239,7 @@ class NormalizedPythonVersion(tuple):
 		:rtype: cls
 		"""
 
-		matching_file = re_match(cls.RELEASE_FILE_REGEXP, file_name)
+		matching_file = cls.RELEASE_FILE_REGEXP.match(file_name)
 		if matching_file is not None:
 			re_kwargs = {key: value for key, value in matching_file.groupdict().items() if value is not None}
 			if 'releaselevel' in re_kwargs:

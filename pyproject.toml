@@ -1,5 +1,5 @@
 [build-system]
-requires = ['pip', 'setuptools', 'wheel', 'tomli', 'simplifiedapp', 'beautifulsoup4', 'requests']
+requires = ['pip', 'setuptools', 'wheel', 'tomli', 'simplifiedapp', 'beautifulsoup4', 'regex', 'requests']
 build-backend = 'setuptools.build_meta:__legacy__'
 
 [project]
@@ -26,6 +26,7 @@ classifiers = [
 ]
 dependencies = [
 	'beautifulsoup4',
+	'regex',
 	'requests',
 	'rich',
 	'simplifiedapp',

@@ -9,6 +9,8 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
+from regex import error as regex_error
+
 import python_org_downloads
 from python_org_downloads import DATA_DIRECTORY_NAME, PythonOrgArtifact, load_artifacts_kb
 
@@ -20,14 +22,22 @@ class LoadArtifactsKBMechanicsTest(TestCase):
 
 	FIXTURE_KB = {
 		'plain-type': {
-			'pattern_fstring': r'^-(?P<flavor>vanilla|chocolate)\.(?P<format>txt)$',
+			'pattern': r'^-(?P<flavor>vanilla|chocolate)\.(?P<format>txt)$',
 			'pattern_defaults': {'flavor': 'vanilla'},
 			'map': {
 				'format': {'txt': 'plain_text'},
 			},
 		},
 		'other-type': {
-			'pattern_fstring': r'^\.dat$',
+			'pattern': r'^\.dat$',
+		},
+		'listed-type': {
+			'pattern': r'^(?:-(?P<flavor>\L<flavor>))?\.(?P<format>\L<format>)$',
+			'map': {
+				'format': {'tar.gz': 'tarball', 'tgz': 'tarball'},
+				'flavor': {'vanilla': 'plain', 'vanilla-bean': 'fancy'},
+				'unreferenced': {'whatever': True},
+			},
 		},
 	}
 
@@ -102,10 +112,36 @@ class LoadArtifactsKBMechanicsTest(TestCase):
 		self.assertIsNotNone(decorated.KNOWLEDGE_BASE['other-type']['pattern'].match('.dat'))
 		self.assertIsNone(decorated.KNOWLEDGE_BASE['other-type']['pattern'].match('.txt'))
 
+	def test_named_lists_match_map_keys(self):
+		"""Test a named list in a pattern matches the keys of the map with the same name"""
+
+		pattern = load_artifacts_kb(self.make_class()).KNOWLEDGE_BASE['listed-type']['pattern']
+		self.assertEqual(pattern.match('.tgz').groupdict(), {'flavor': None, 'format': 'tgz'})
+		self.assertEqual(pattern.match('-vanilla.tar.gz').groupdict(), {'flavor': 'vanilla', 'format': 'tar.gz'})
+		self.assertIsNone(pattern.match('.zip'))
+
+	def test_named_lists_match_literally(self):
+		"""Test map keys are matched literally: regex metacharacters in them (like ".") are not special"""
+
+		pattern = load_artifacts_kb(self.make_class()).KNOWLEDGE_BASE['listed-type']['pattern']
+		self.assertIsNone(pattern.match('.tarxgz'))
+
+	def test_named_lists_prefer_full_key(self):
+		"""Test a key that's a prefix of another key doesn't cut the match short"""
+
+		pattern = load_artifacts_kb(self.make_class()).KNOWLEDGE_BASE['listed-type']['pattern']
+		self.assertEqual(pattern.match('-vanilla-bean.tgz').groupdict(), {'flavor': 'vanilla-bean', 'format': 'tgz'})
+
+	def test_named_list_without_map(self):
+		"""Test a named list with no matching map fails when loading"""
+
+		self.write_kb('broken_kb.json', {'broken-type': {'pattern': r'^\.(?P<format>\L<format>)$'}})
+		self.assertRaises(regex_error, load_artifacts_kb, self.make_class(), kb_file_name='broken_kb.json')
+
 	def test_custom_kb_file_name(self):
 		"""Test the kb_file_name parameter selects the file to load"""
 
-		custom_kb = {'custom-type': {'pattern_fstring': r'^\.custom$'}}
+		custom_kb = {'custom-type': {'pattern': r'^\.custom$'}}
 		self.write_kb('custom_kb.json', custom_kb)
 		decorated = load_artifacts_kb(self.make_class(), kb_file_name='custom_kb.json')
 		self.assertEqual(set(decorated.KNOWLEDGE_BASE), {'custom-type'})
@@ -122,7 +158,7 @@ class ShippedKnowledgeBaseTest(TestCase):
 	Exercises the compiled patterns on PythonOrgArtifact with the "extra" part (what's left after the version) of real python.org artifact names.
 	"""
 
-	ARTIFACT_TYPES = {'source-release', 'macos-release', 'windows-release', 'windows-support', 'android-release'}
+	ARTIFACT_TYPES = {'source-release', 'macos-release', 'windows-release', 'windows-support', 'android-release', 'ios-release'}
 
 	# extra -> {artifact type -> non-empty groups} for every artifact type whose pattern matches; one sample per naming pattern found on python.org (digits aside), with the file it came from
 	MATCHING_EXTRAS = {
@@ -142,6 +178,7 @@ class ShippedKnowledgeBaseTest(TestCase):
 		'-embeddable-amd64.zip': {'windows-release': {'embed': 'embeddable', 'arch': 'amd64', 'format': 'zip'}},  # python-3.11.0-embeddable-amd64.zip
 		'-embeddable-arm64.zip': {'windows-release': {'embed': 'embeddable', 'arch': 'arm64', 'format': 'zip'}},  # python-3.11.0-embeddable-arm64.zip
 		'-embeddable-win32.zip': {'windows-release': {'embed': 'embeddable', 'arch': 'win32', 'format': 'zip'}},  # python-3.11.0-embeddable-win32.zip
+		'-iOS-XCframework.tar.gz': {'ios-release': {'format': 'tar.gz'}},  # python-3.15.0-iOS-XCframework.tar.gz
 		'-macos11.0.pkg': {'macos-release': {'min_macos': '11.0', 'format': 'pkg'}},  # python-3.10.0a3-macos11.0.pkg
 		'-macos11.pkg': {'macos-release': {'min_macos': '11', 'format': 'pkg'}},  # python-3.10.0-macos11.pkg
 		'-macosx.dmg': {'macos-release': {'min_macos': '', 'format': 'dmg'}},  # python-2.5-macosx.dmg

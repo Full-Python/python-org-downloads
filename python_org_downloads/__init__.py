@@ -1,5 +1,13 @@
 """Access python.org download artifacts programmatically
-Offers some functionality to generate indexes of releases and release artifacts. It also provides the capability of retrieving (downloading) the identified artifacts.
+Identifies and retrieves the CPython distributions published at https://www.python.org/ftp/python: the source tarballs, the Windows and macOS installers, and the Android and iOS packages.
+
+The PythonOrgDownloads class does the work, reading the site's directory listings:
+- Discover releases: list every available version (optionally only those with a final release) and find the latest one.
+- List artifacts: everything published for a given version, or for the whole site. Each artifact comes with its version (major, minor, micro, release level, serial), its type (like source-release, windows-release, or macos-release), its format details (like the archive format, the architecture, or the minimum macOS version), and its accompanying files (signatures and such).
+- Download: pick an artifact by version, release level, type, and format, and retrieve it (the latest source tarball in a single call, if that's all you need). Interrupted downloads never leave a truncated file behind.
+- Report: print those listings as tables, from the command line.
+
+Artifacts are identified by their file names, using the patterns in a JSON knowledge base shipped with the package. Files that look like artifacts but don't match any known pattern are skipped with a warning, instead of breaking the listing.
 """
 
 from importlib.resources import as_file as resource_file, files as resource_files
@@ -19,7 +27,7 @@ from rich.table import Table
 DATA_DIRECTORY_NAME = 'data'
 LOGGER = getLogger(__name__)
 
-__version__ = '1.0.0'
+__version__ = '1.1.0'
 
 def load_artifacts_kb(original_class, kb_file_name='artifacts_kb.json'):
 	"""Decorator for PythonOrgArtifact

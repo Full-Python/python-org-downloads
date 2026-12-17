@@ -1,5 +1,5 @@
 [build-system]
-requires = ['pip', 'setuptools', 'wheel', 'tomli', 'simplifiedapp', 'beautifulsoup4', 'requests']
+requires = ['pip', 'setuptools', 'wheel', 'tomli', 'simplifiedapp', 'beautifulsoup4', 'regex', 'requests', 'rich']
 build-backend = 'setuptools.build_meta:__legacy__'
 
 [project]
@@ -26,6 +26,7 @@ classifiers = [
 ]
 dependencies = [
 	'beautifulsoup4',
+	'regex',
 	'requests',
 	'rich',
 	'simplifiedapp',
@@ -37,12 +38,17 @@ dev = [
 ]
 
 [project.urls]
-homepage = 'https://github.com/irvingleonard/python-org-downloads'
-# documentation = 'https://github.com/irvingleonard/python-org-downloads'
-repository = 'https://github.com/irvingleonard/python-org-downloads.git'
+homepage = 'https://github.com/Full-Python/python-org-downloads'
+# documentation = 'https://github.com/Full-Python/python-org-downloads'
+repository = 'https://github.com/Full-Python/python-org-downloads.git'
 
 [tool.setuptools.packages.find]
 include = ['python_org_downloads*']
 
 [tool.setuptools.package-data]
 "*" = ["*.json"]
+
+[tool.coverage.run]
+branch = true
+source = ['python_org_downloads']
+patch = ['subprocess']

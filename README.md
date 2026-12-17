@@ -98,13 +98,13 @@ Is another CLI oriented method that works with the results of [list_all_release_
 
 ## Development
 
-The tests use `unittest` and don't need the network:
+The tests use `unittest` and don't need the network. Run them from the project root, discovering them in the `tests` folder (like the CI does):
 ```
-python -m unittest
+python -m unittest discover -s tests
 ```
 For coverage (configured in `pyproject.toml`, subprocesses included), install the `dev` extra and run:
 ```
-python -m coverage run -m unittest
+python -m coverage run -m unittest discover -s tests
 python -m coverage combine
 python -m coverage report -m
 ```

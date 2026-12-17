@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from requests import ConnectionError as RequestsConnectionError, HTTPError
 
-from .fakes import FakeResponse
+from fakes import FakeResponse
 import python_org_downloads
 from python_org_downloads import InvalidVersionStringError, NormalizedPythonVersion, PythonOrgArtifact, PythonOrgDownloads, UnknownArtifactFormatError
 

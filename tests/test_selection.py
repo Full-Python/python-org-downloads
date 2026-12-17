@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from .fakes import FakeSite
+from fakes import FakeSite
 import python_org_downloads
 from python_org_downloads import PythonOrgDownloads
 

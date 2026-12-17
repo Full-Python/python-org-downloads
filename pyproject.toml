@@ -38,15 +38,16 @@ dev = [
 ]
 
 [project.urls]
-homepage = 'https://github.com/irvingleonard/python-org-downloads'
-# documentation = 'https://github.com/irvingleonard/python-org-downloads'
-repository = 'https://github.com/irvingleonard/python-org-downloads.git'
+homepage = 'https://github.com/Full-Python/python-org-downloads'
+# documentation = 'https://github.com/Full-Python/python-org-downloads'
+repository = 'https://github.com/Full-Python/python-org-downloads.git'
 
 [tool.setuptools.packages.find]
 include = ['python_org_downloads*']
 
 [tool.setuptools.package-data]
 "*" = ["*.json"]
+
 [tool.coverage.run]
 branch = true
 source = ['python_org_downloads']

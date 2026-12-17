@@ -71,6 +71,12 @@ class InvalidVersionStringError(ValueError):
 	"""
 
 
+class UnknownArtifactFormatError(ValueError):
+	"""
+	The provided string looks like a CPython artifact name, but its format is not in the knowledge base.
+	"""
+
+
 @load_artifacts_kb
 class PythonOrgArtifact(PurePosixPath):
 	"""A python.org release artifact
@@ -103,7 +109,7 @@ class PythonOrgArtifact(PurePosixPath):
 		:type extra: str
 		:return: the type and format of the artifact
 		:rtype: tuple[str, dict]
-		:raises: ValueError if the format is not found in the KNOWLEDGE_BASE patterns
+		:raises: UnknownArtifactFormatError if the format is not found in the KNOWLEDGE_BASE patterns
 		"""
 
 		for artifact_type, type_details in cls.KNOWLEDGE_BASE.items():
@@ -121,7 +127,7 @@ class PythonOrgArtifact(PurePosixPath):
 							artifact_format[key] = type_details['map'][key][artifact_format[key]]
 				return artifact_type, artifact_format
 
-		raise ValueError(f'Unknown artifact format: {extra}')
+		raise UnknownArtifactFormatError(f'Unknown artifact format: {extra}')
 
 	def detect_related_from_links(self, links_in_dir):
 		"""Detect files related to this artifact
@@ -243,6 +249,8 @@ class NormalizedPythonVersion(tuple):
 		if matching_file is not None:
 			re_kwargs = {key: value for key, value in matching_file.groupdict().items() if value is not None}
 			if 'releaselevel' in re_kwargs:
+				if re_kwargs['releaselevel'] not in cls.RELEASELEVEL_MAP:
+					raise InvalidVersionStringError(f'Unknown release level "{re_kwargs["releaselevel"]}" in distribution file: {file_name}')
 				re_kwargs['releaselevel'] = cls.RELEASELEVEL_MAP[re_kwargs['releaselevel']]
 				if re_kwargs['serial'] is None:
 					re_kwargs['serial'] = 0
@@ -274,6 +282,23 @@ class PythonOrgDownloads:
 	BASE_URL = 'https://www.python.org/ftp/python'
 	LEGACY_RELEASES_DIRECTORY = 'src/'
 	LEGACY_THRESHOLD = (2, 0, 0)
+	REQUEST_TIMEOUT = (10, 60)  # seconds: (connect, read); "read" is the longest wait for data, not the whole transfer
+
+	@classmethod
+	def _get_page_soup(cls, url):
+		"""Get a page's soup
+		Retrieves the page (with a timeout) and parses it. HTTP errors are raised instead of parsing the error page as if it were a listing.
+
+		:param url: the URL of the page to retrieve
+		:type url: str
+		:return: the parsed page
+		:rtype: bs4.BeautifulSoup
+		:raises: requests.HTTPError if the server responds with an error status; requests.Timeout if it doesn't respond in time
+		"""
+
+		response = requests_get(url, timeout=cls.REQUEST_TIMEOUT)
+		response.raise_for_status()
+		return bs4.BeautifulSoup(response.text, features='html.parser')
 
 	@classmethod
 	def _list_release_directory_versions(cls):
@@ -284,7 +309,7 @@ class PythonOrgDownloads:
 		:rtype: list[NormalizedPythonVersion]
 		"""
 
-		base_url_soup = bs4.BeautifulSoup(requests_get(cls.BASE_URL).text, features='html.parser')
+		base_url_soup = cls._get_page_soup(cls.BASE_URL)
 		release_directories = set()
 		for a_link in base_url_soup.find_all('a'):
 			try:
@@ -303,6 +328,8 @@ class PythonOrgDownloads:
 		"""List release artifacts in directory
 		Scans the provided directory for release artifacts. The path is relative to self.BASE_URL and the artifacts are identified using the patterns on the PythonOrgArtifact.KNOWLEDGE_BASE
 
+		Files that look like release artifacts but whose format is not in the knowledge base are skipped with a warning, so a new naming scheme on the site doesn't break the whole listing.
+
 		:param relative_path: the parent directory path containing the release artifacts. Should be relative to self.BASE_URL
 		:type relative_path: PathLike
 		:param final_only: if True, only report versions with artifacts having the final release level; otherwise report every version found
@@ -311,13 +338,16 @@ class PythonOrgDownloads:
 		:rtype: list[PythonOrgArtifact]
 		"""
 
-		directory_soup = bs4.BeautifulSoup(requests_get('/'.join((cls.BASE_URL, str(relative_path)))).text, features='html.parser')
+		directory_soup = cls._get_page_soup('/'.join((cls.BASE_URL, str(relative_path))))
 		release_artifacts = []
 		links_in_dir = [a_link.attrs['href'] for a_link in directory_soup.find_all('a')]
 		for a_link in links_in_dir:
 			try:
 				release = PythonOrgArtifact(a_link, parent_path=relative_path)
 			except InvalidVersionStringError:
+				continue
+			except UnknownArtifactFormatError:
+				LOGGER.warning('Skipping file with unknown artifact format: %s/%s', str(relative_path).rstrip('/'), a_link)
 				continue
 			else:
 				if final_only and not release.is_final:
@@ -503,6 +533,8 @@ class PythonOrgDownloads:
 		"""Downloads the requested artifact
 		Retrieves the requested artifact and stores it in the provided directory.
 
+		The content is written to a ".part" file that replaces the final file only once the transfer completes, so an interrupted download never leaves a truncated file behind (which a later call would then return as if it were complete). On failure, an existing file is left untouched.
+
 		:param artifact: the artifact to download
 		:type artifact: PythonOrgArtifact
 		:param stream_chunk_size: the size of the "buffer" for the copying process
@@ -523,14 +555,19 @@ class PythonOrgDownloads:
 		local_file = destination_dir / artifact.name
 		if local_file.exists() and not overwrite:
 			return local_file
-		local_file.unlink(missing_ok=True)
 
 		download_url = '/'.join((cls.BASE_URL, str(artifact)))
-		with requests_get(download_url, stream=True) as source_file:
-			source_file.raise_for_status()
-			with local_file.open('wb') as file_obj:
-				for chunk in source_file.iter_content(chunk_size=stream_chunk_size):
-					file_obj.write(chunk)
+		partial_file = local_file.with_name(local_file.name + '.part')
+		try:
+			with requests_get(download_url, stream=True, timeout=cls.REQUEST_TIMEOUT) as source_file:
+				source_file.raise_for_status()
+				with partial_file.open('wb') as file_obj:
+					for chunk in source_file.iter_content(chunk_size=stream_chunk_size):
+						file_obj.write(chunk)
+		except BaseException:
+			partial_file.unlink(missing_ok=True)
+			raise
+		partial_file.replace(local_file)
 
 		return local_file
 

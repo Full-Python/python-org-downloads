@@ -1,19 +1,17 @@
 {
     "source-release": {
-        "pattern_fstring": "^(?:-(?P<debug>Debug))?\\.(?P<format>({'|'.join((key.replace('.', r'\\.') for key in format.keys()))}))$",
+        "pattern": "^\\.(?P<format>\\L<format>)$",
         "map": {
             "format": {
                 "tar.xz": "tarball_lzma",
                 "tgz": "tarball_deflate",
                 "tar.bz2": "tarball_bzip2",
-                "tar.gz": "tarball_deflate",
-                "zip": "archive_deflate"
-            },
-            "debug": {"Debug": true}
+                "tar.gz": "tarball_deflate"
+            }
         }
     },
     "macos-release": {
-        "pattern_fstring": "^(?P<post_build>post\\d+)?(?:-(?P<options>no-lto))?(?:(-|_)macosx?(?P<min_macos>(?:\\d+(?:\\.\\d+)?)?-?(?:\\d\\d\\d\\d-\\d\\d?-\\d\\d?)?)?)?(?:_(?P<revision>rev\\d+))?\\.(?P<format>({'|'.join((key.replace('.', r'\\.') for key in format.keys()))}))$",
+        "pattern": "^(?P<post_build>post\\d+)?(?:-(?P<options>no-lto))?(?:_tcltk_(?P<tcltk>\\d+))?(?:(-|_)macosx?(?P<min_macos>\\d\\d?(?:\\.\\d+)?)?(?:-?(?P<build_date>\\d\\d\\d\\d-\\d\\d?-\\d\\d?))?)?(?:_(?P<revision>rev\\d+))?\\.(?P<format>\\L<format>)$",
         "map": {
             "format": {
                 "pkg": "installer_package",
@@ -22,7 +20,7 @@
         }
     },
     "windows-release": {
-        "pattern_fstring": "^(?:(-|.)(?P<post_build>(\\d+|post\\d+)))?(?P<free_threaded>t)?(?:-(?P<test>test))?(?:-(?P<embed>(embeddable|embed)))?(?:(-|\\.)(?P<arch>({'|'.join(arch.keys())})))?(?:-(?P<webinstall>webinstall))?\\.(?P<format>({'|'.join((key.replace('.', r'\\.') for key in format.keys()))}))$",
+        "pattern": "^(?:(-|\\.)(?P<post_build>(\\d+|post\\d+)))?(?P<free_threaded>t)?(?:-(?P<embed>\\L<embed>))?(?:(-|\\.)(?P<arch>\\L<arch>))?(?:-(?P<webinstall>webinstall))?\\.(?P<format>\\L<format>)$",
         "pattern_defaults": {
             "arch": "win32"
         },
@@ -41,15 +39,28 @@
             },
             "webinstall": {"webinstall": true},
             "free_threaded": {"t": true},
-            "test": {"test": true},
             "embed": {"embed": true, "embeddable": true}
         }
     },
     "windows-support": {
-        "pattern_fstring": "^(?:(-|\\.)(?P<arch>(amd64|arm64|win32|x86|ia64)))?(?:-(?P<pdb>pdb))\\.(?P<format>(exe|msi|zip))$"
+        "pattern": "^(?:-(?P<debug>Debug)|(?P<free_threaded>t)?-(?P<test>test)-(?P<arch>\\L<arch>)|(?:(-|\\.)(?P<arch>\\L<arch>))?-(?P<pdb>pdb))\\.(?P<format>\\L<format>)$",
+        "map": {
+            "format": {
+                "zip": "archive_deflate"
+            },
+            "arch": {
+                "amd64": "amd64",
+                "arm64": "arm64",
+                "win32": "win32"
+            },
+            "debug": {"Debug": true},
+            "free_threaded": {"t": true},
+            "test": {"test": true},
+            "pdb": {"pdb": true}
+        }
     },
     "android-release": {
-        "pattern_fstring": "^-(?P<arch>({'|'.join(arch.keys())}))-linux-android\\.(?P<format>({'|'.join((key.replace('.', r'\\.') for key in format.keys()))}))$",
+        "pattern": "^-(?P<arch>\\L<arch>)-linux-android\\.(?P<format>\\L<format>)$",
         "map": {
             "format": {
                 "tar.gz": "tarball_deflate"
@@ -57,6 +68,14 @@
             "arch": {
                 "aarch64": "arm64",
                 "x86_64": "x86_64"
+            }
+        }
+    },
+    "ios-release": {
+        "pattern": "^-iOS-XCframework\\.(?P<format>\\L<format>)$",
+        "map": {
+            "format": {
+                "tar.gz": "tarball_deflate"
             }
         }
     }

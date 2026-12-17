@@ -1,17 +1,25 @@
 """Access python.org download artifacts programmatically
-Offers some functionality to generate indexes of releases and release artifacts. It also provides the capability of retrieving (downloading) the identified artifacts.
+Identifies and retrieves the CPython distributions published at https://www.python.org/ftp/python: the source tarballs, the Windows and macOS installers, and the Android and iOS packages.
+
+The PythonOrgDownloads class does the work, reading the site's directory listings:
+- Discover releases: list every available version (optionally only those with a final release) and find the latest one.
+- List artifacts: everything published for a given version, or for the whole site. Each artifact comes with its version (major, minor, micro, release level, serial), its type (like source-release, windows-release, or macos-release), its format details (like the archive format, the architecture, or the minimum macOS version), and its accompanying files (signatures and such).
+- Download: pick an artifact by version, release level, type, and format, and retrieve it (the latest source tarball in a single call, if that's all you need). Interrupted downloads never leave a truncated file behind.
+- Report: print those listings as tables, from the command line.
+
+Artifacts are identified by their file names, using the patterns in a JSON knowledge base shipped with the package. Files that look like artifacts but don't match any known pattern are skipped with a warning, instead of breaking the listing.
 """
 
 from importlib.resources import as_file as resource_file, files as resource_files
 from json import load as json_load
 from logging import getLogger
 from pathlib import Path, PurePosixPath
-from re import compile as re_compile, match as re_match
+from re import match as re_match
 from sys import modules as sys_modules
 from tempfile import mkdtemp
 
-# from bs4 import BeautifulSoup
-import bs4
+import bs4  # not "from bs4 import BeautifulSoup": simplifiedapp builds the CLI from every class in this namespace, and BeautifulSoup's docstrings break its parser (tracebacks on every call)
+from regex import compile as regex_compile
 from requests import get as requests_get
 from rich.console import Console
 from rich.table import Table
@@ -19,11 +27,13 @@ from rich.table import Table
 DATA_DIRECTORY_NAME = 'data'
 LOGGER = getLogger(__name__)
 
-__version__ = '1.0.0'
+__version__ = '1.1.0'
 
 def load_artifacts_kb(original_class, kb_file_name='artifacts_kb.json'):
 	"""Decorator for PythonOrgArtifact
 	It loads the KNOWLEDGE_BASE from a JSON data file into the class. Used to decouple all that static logic from the python code.
+
+	Each "pattern" is compiled with the "regex" module, replacing the string. A pattern can refer to one of its type's maps with a named list (\\L<name>), which matches any key of such map literally; maps not referenced by the pattern are ignored.
 
 	:param original_class: the class to decorate (should probably be PythonOrgArtifact)
 	:type original_class: type
@@ -34,21 +44,20 @@ def load_artifacts_kb(original_class, kb_file_name='artifacts_kb.json'):
 	"""
 
 	data_dir = resource_files(sys_modules[__name__]) / DATA_DIRECTORY_NAME
-	with resource_file(data_dir / kb_file_name) as knowledge_base:
-		original_class.KNOWLEDGE_BASE = json_load(knowledge_base.open('rt'))
+	with resource_file(data_dir / kb_file_name) as knowledge_base, knowledge_base.open('rt') as knowledge_base_file:
+		original_class.KNOWLEDGE_BASE = json_load(knowledge_base_file)
 
-	for artifact_type in original_class.KNOWLEDGE_BASE:
-		pattern = eval("rf'''" + original_class.KNOWLEDGE_BASE[artifact_type]['pattern_fstring'] + "'''", None, original_class.KNOWLEDGE_BASE[artifact_type].get('map', {}))
-		original_class.KNOWLEDGE_BASE[artifact_type]['pattern'] = re_compile(pattern)
+	for type_details in original_class.KNOWLEDGE_BASE.values():
+		type_details['pattern'] = regex_compile(type_details['pattern'], ignore_unused=True, **type_details.get('map', {}))
 
 	return original_class
 
 
 def update_artifact_version_extensions(original_class):
 	"""Decorator for NormalizedPythonVersion
-	Uses the _RELEASE_FILE_REGEXP_TEMPLATE attribute and the PythonOrgArtifact.KNOWLEDGE_BASE data to generate the RELEASE_FILE_REGEXP attribute.
+	Compiles the _RELEASE_FILE_REGEXP_TEMPLATE attribute into the RELEASE_FILE_REGEXP attribute, feeding the "extensions" named list with the PythonOrgArtifact.KNOWLEDGE_BASE data.
 
-	At this point is just compiling all the possible file name extensions of CPython release artifacts.
+	At this point is just collecting all the possible file name extensions of CPython release artifacts.
 
 	:param original_class: the class to decorate (should probably be NormalizedPythonVersion)
 	:type original_class: type
@@ -57,17 +66,21 @@ def update_artifact_version_extensions(original_class):
 	"""
 
 	extensions = set()
-	for artifact_type, format_details in PythonOrgArtifact.KNOWLEDGE_BASE.items():
-		if 'map' in format_details:
-			for extension in format_details['map'].get('format', {}).keys():
-				extensions.add(extension)
-	original_class.RELEASE_FILE_REGEXP = original_class._RELEASE_FILE_REGEXP_TEMPLATE.format(extensions='|'.join((key.replace('.', r'\.') for key in extensions)))
+	for type_details in PythonOrgArtifact.KNOWLEDGE_BASE.values():
+		extensions |= set(type_details.get('map', {}).get('format', {}))
+	original_class.RELEASE_FILE_REGEXP = regex_compile(original_class._RELEASE_FILE_REGEXP_TEMPLATE, extensions=extensions)
 	return original_class
 
 
 class InvalidVersionStringError(ValueError):
 	"""
 	The provided string is not a valid CPython artifact name.
+	"""
+
+
+class UnknownArtifactFormatError(ValueError):
+	"""
+	The provided string looks like a CPython artifact name, but its format is not in the knowledge base.
 	"""
 
 
@@ -103,11 +116,11 @@ class PythonOrgArtifact(PurePosixPath):
 		:type extra: str
 		:return: the type and format of the artifact
 		:rtype: tuple[str, dict]
-		:raises: ValueError if the format is not found in the KNOWLEDGE_BASE patterns
+		:raises: UnknownArtifactFormatError if the format is not found in the KNOWLEDGE_BASE patterns
 		"""
 
 		for artifact_type, type_details in cls.KNOWLEDGE_BASE.items():
-			matched_format = re_match(type_details['pattern'], extra)
+			matched_format = type_details['pattern'].match(extra)
 			if matched_format is not None:
 				artifact_format = {}
 				for key, value in matched_format.groupdict().items():
@@ -121,7 +134,7 @@ class PythonOrgArtifact(PurePosixPath):
 							artifact_format[key] = type_details['map'][key][artifact_format[key]]
 				return artifact_type, artifact_format
 
-		raise ValueError(f'Unknown artifact format: {extra}')
+		raise UnknownArtifactFormatError(f'Unknown artifact format: {extra}')
 
 	def detect_related_from_links(self, links_in_dir):
 		"""Detect files related to this artifact
@@ -144,10 +157,7 @@ class PythonOrgArtifact(PurePosixPath):
 		:rtype: bool
 		"""
 
-		if hasattr(self.release_version, 'releaselevel'):
-			return self.release_version.releaselevel == self.release_version.RELEASELEVEL_MAP[None]
-
-		return False
+		return self.release_version.releaselevel == self.release_version.RELEASELEVEL_MAP[None]
 
 
 @update_artifact_version_extensions
@@ -164,7 +174,7 @@ class NormalizedPythonVersion(tuple):
 		'rc': 'candidate',
 		None: 'final',
 	}
-	_RELEASE_FILE_REGEXP_TEMPLATE = r'^(P|p)ython-?(?P<major>\d+)\.(?P<minor>\d+)(?:\.(?P<micro>\d+))?(:?(?P<releaselevel>([^\W\d_]|rc))(?P<serial>\d+))?(?P<extra>.*\.({extensions}))$'
+	_RELEASE_FILE_REGEXP_TEMPLATE = r'^(P|p)ython-?(?P<major>\d+)\.(?P<minor>\d+)(?:\.(?P<micro>\d+))?(?:(?P<releaselevel>([^\W\d_]|rc))(?P<serial>\d+))?(?P<extra>.*\.(\L<extensions>))$'
 
 	def __new__(cls, major, minor, micro=0, releaselevel=None, serial=None, path=None):
 		"""Magic initialization
@@ -239,13 +249,13 @@ class NormalizedPythonVersion(tuple):
 		:rtype: cls
 		"""
 
-		matching_file = re_match(cls.RELEASE_FILE_REGEXP, file_name)
+		matching_file = cls.RELEASE_FILE_REGEXP.match(file_name)
 		if matching_file is not None:
 			re_kwargs = {key: value for key, value in matching_file.groupdict().items() if value is not None}
 			if 'releaselevel' in re_kwargs:
+				if re_kwargs['releaselevel'] not in cls.RELEASELEVEL_MAP:
+					raise InvalidVersionStringError(f'Unknown release level "{re_kwargs["releaselevel"]}" in distribution file: {file_name}')
 				re_kwargs['releaselevel'] = cls.RELEASELEVEL_MAP[re_kwargs['releaselevel']]
-				if re_kwargs['serial'] is None:
-					re_kwargs['serial'] = 0
 			else:
 				re_kwargs['releaselevel'] = cls.RELEASELEVEL_MAP[None]
 				re_kwargs['serial'] = 0
@@ -274,6 +284,23 @@ class PythonOrgDownloads:
 	BASE_URL = 'https://www.python.org/ftp/python'
 	LEGACY_RELEASES_DIRECTORY = 'src/'
 	LEGACY_THRESHOLD = (2, 0, 0)
+	REQUEST_TIMEOUT = (10, 60)  # seconds: (connect, read); "read" is the longest wait for data, not the whole transfer
+
+	@classmethod
+	def _get_page_soup(cls, url):
+		"""Get a page's soup
+		Retrieves the page (with a timeout) and parses it. HTTP errors are raised instead of parsing the error page as if it were a listing.
+
+		:param url: the URL of the page to retrieve
+		:type url: str
+		:return: the parsed page
+		:rtype: bs4.BeautifulSoup
+		:raises: requests.HTTPError if the server responds with an error status; requests.Timeout if it doesn't respond in time
+		"""
+
+		response = requests_get(url, timeout=cls.REQUEST_TIMEOUT)
+		response.raise_for_status()
+		return bs4.BeautifulSoup(response.text, features='html.parser')
 
 	@classmethod
 	def _list_release_directory_versions(cls):
@@ -284,7 +311,7 @@ class PythonOrgDownloads:
 		:rtype: list[NormalizedPythonVersion]
 		"""
 
-		base_url_soup = bs4.BeautifulSoup(requests_get(cls.BASE_URL).text, features='html.parser')
+		base_url_soup = cls._get_page_soup(cls.BASE_URL)
 		release_directories = set()
 		for a_link in base_url_soup.find_all('a'):
 			try:
@@ -303,6 +330,8 @@ class PythonOrgDownloads:
 		"""List release artifacts in directory
 		Scans the provided directory for release artifacts. The path is relative to self.BASE_URL and the artifacts are identified using the patterns on the PythonOrgArtifact.KNOWLEDGE_BASE
 
+		Files that look like release artifacts but whose format is not in the knowledge base are skipped with a warning, so a new naming scheme on the site doesn't break the whole listing.
+
 		:param relative_path: the parent directory path containing the release artifacts. Should be relative to self.BASE_URL
 		:type relative_path: PathLike
 		:param final_only: if True, only report versions with artifacts having the final release level; otherwise report every version found
@@ -311,13 +340,16 @@ class PythonOrgDownloads:
 		:rtype: list[PythonOrgArtifact]
 		"""
 
-		directory_soup = bs4.BeautifulSoup(requests_get('/'.join((cls.BASE_URL, str(relative_path)))).text, features='html.parser')
+		directory_soup = cls._get_page_soup('/'.join((cls.BASE_URL, str(relative_path))))
 		release_artifacts = []
 		links_in_dir = [a_link.attrs['href'] for a_link in directory_soup.find_all('a')]
 		for a_link in links_in_dir:
 			try:
 				release = PythonOrgArtifact(a_link, parent_path=relative_path)
 			except InvalidVersionStringError:
+				continue
+			except UnknownArtifactFormatError:
+				LOGGER.warning('Skipping file with unknown artifact format: %s/%s', str(relative_path).rstrip('/'), a_link)
 				continue
 			else:
 				if final_only and not release.is_final:
@@ -333,29 +365,26 @@ class PythonOrgDownloads:
 		"""Gets the latest version
 		Will look for the very latest or just for the latest "final" release. It will also download such artifact to the current directory if requested.
 
+		Release directories are checked from the newest down, skipping those without applicable artifacts (like a directory created ahead of its first upload).
+
 		:param final_only: if True, only consider artifacts having the final release level; otherwise consider every artifact found
 		:type final_only: bool
 		:param download_tarball: if True, trigger "download_release" to retrieve the related artifact with the detected version
 		:type download_tarball: bool
 		:return: the latest version and potentially the path to the downloaded tarball
 		:rtype: NormalizedPythonVersion|tuple[NormalizedPythonVersion, Path]
+		:raises: ValueError if no release directory has applicable artifacts
 		"""
 
-		release_dir_versions = cls._list_release_directory_versions()
 		current_version = None
-		if final_only:
-			for i in range(len(release_dir_versions), 0, -1):
-				if cls._list_release_artifacts_in_directory(release_dir_versions[i-1].path, final_only=final_only):
-					current_version = release_dir_versions[i-1]
-					break
-		else:
-			detected_versions = set()
-			version_artifacts = cls._list_release_artifacts_in_directory(release_dir_versions[-1].path, final_only=final_only)
-			for version_artifact in version_artifacts:
-				detected_versions.add(version_artifact.release_version)
-			detected_versions = list(detected_versions)
-			detected_versions.sort()
-			current_version = detected_versions[-1]
+		for release_dir_version in reversed(cls._list_release_directory_versions()):
+			version_artifacts = cls._list_release_artifacts_in_directory(release_dir_version.path, final_only=final_only)
+			if version_artifacts:
+				current_version = release_dir_version if final_only else max(version_artifact.release_version for version_artifact in version_artifacts)
+				break
+
+		if current_version is None:
+			raise ValueError('No final release found' if final_only else 'No release found')
 
 		if not download_tarball:
 			return current_version
@@ -365,7 +394,7 @@ class PythonOrgDownloads:
 			'minor': current_version.minor,
 			'micro': current_version.micro,
 		}
-		if hasattr(current_version, 'release_version'):
+		if hasattr(current_version, 'releaselevel'):
 			kwargs |= {
 				'releaselevel': current_version.releaselevel,
 				'serial': current_version.serial,
@@ -415,6 +444,8 @@ class PythonOrgDownloads:
 				if cls._list_release_artifacts_in_directory(release_dir_versions[i-1].path, final_only=final_only):
 					release_dir_versions = release_dir_versions[:i]
 					break
+			else:
+				release_dir_versions = []
 			detected_versions |= set(release_dir_versions)
 		else:
 			for release_dir_version in release_dir_versions:
@@ -503,6 +534,8 @@ class PythonOrgDownloads:
 		"""Downloads the requested artifact
 		Retrieves the requested artifact and stores it in the provided directory.
 
+		The content is written to a ".part" file that replaces the final file only once the transfer completes, so an interrupted download never leaves a truncated file behind (which a later call would then return as if it were complete). On failure, an existing file is left untouched.
+
 		:param artifact: the artifact to download
 		:type artifact: PythonOrgArtifact
 		:param stream_chunk_size: the size of the "buffer" for the copying process
@@ -523,14 +556,19 @@ class PythonOrgDownloads:
 		local_file = destination_dir / artifact.name
 		if local_file.exists() and not overwrite:
 			return local_file
-		local_file.unlink(missing_ok=True)
 
 		download_url = '/'.join((cls.BASE_URL, str(artifact)))
-		with requests_get(download_url, stream=True) as source_file:
-			source_file.raise_for_status()
-			with local_file.open('wb') as file_obj:
-				for chunk in source_file.iter_content(chunk_size=stream_chunk_size):
-					file_obj.write(chunk)
+		partial_file = local_file.with_name(local_file.name + '.part')
+		try:
+			with requests_get(download_url, stream=True, timeout=cls.REQUEST_TIMEOUT) as source_file:
+				source_file.raise_for_status()
+				with partial_file.open('wb') as file_obj:
+					for chunk in source_file.iter_content(chunk_size=stream_chunk_size):
+						file_obj.write(chunk)
+		except BaseException:
+			partial_file.unlink(missing_ok=True)
+			raise
+		partial_file.replace(local_file)
 
 		return local_file
 
